@@ -10,6 +10,7 @@ import {
   FileText, 
   CalendarDays, 
   Users, 
+  Receipt,
   MoreHorizontal,
   X,
   LogOut
@@ -97,6 +98,19 @@ export default function MobileBottomBar({ unreadInquiries, unreadLeaves = 0, unr
             </div>
             
             <div className="p-4 space-y-1">
+              {isAdmin && (
+                <Link
+                  href="/invoices"
+                  onClick={() => setIsMoreOpen(false)}
+                  className="flex items-center justify-between p-3 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl"
+                >
+                  <div className="flex items-center gap-3">
+                    <Receipt className="w-5 h-5 text-indigo-600" />
+                    <span className="font-medium">Invoices</span>
+                  </div>
+                </Link>
+              )}
+
               <Link
                 href="/leaves"
                 onClick={() => setIsMoreOpen(false)}

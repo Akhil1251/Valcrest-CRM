@@ -242,7 +242,6 @@ function MobileLeadCard({
 }) {
   return (
     <div
-      className="bg-white dark:bg-slate-800 p-3 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700 relative cursor-pointer flex gap-3"
       className="bg-white dark:bg-slate-800 p-3 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700 relative cursor-pointer flex gap-3 w-full min-w-0 max-w-full"
       onClick={() => onLeadClick(lead)}
     >
@@ -989,109 +988,105 @@ export default function LeadsClient({
   }
 
   return (
-    <div className="flex flex-col gap-5 min-h-full md:h-[calc(100vh-110px)] pb-24 md:pb-0">
-      <div className="flex flex-col gap-5 min-h-full md:h-[calc(100vh-110px)] pb-24 md:pb-0 w-full min-w-0 max-w-full">
+    <div className="flex flex-col gap-5 min-h-full md:h-[calc(100vh-110px)] pb-24 md:pb-0 w-full min-w-0 max-w-full">
 
-        {/* Top Header & Tab Navigation Bar */}
-        <div className="flex flex-col gap-4 flex-shrink-0 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-            <div className="flex flex-col gap-4 bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm w-full min-w-0 max-w-full">
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 w-full min-w-0">
-                <div>
-                  <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-                    <Megaphone className="w-6 h-6 text-indigo-600" />
-                    Leads & Opportunity Center
-                  </h1>
-                  <p className="text-slate-500 text-xs sm:text-sm mt-0.5">
-                    Manage pipelines, track opportunities, and perform bulk lead actions.
-                  </p>
-                </div>
+      {/* Top Header & Tab Navigation Bar */}
+      <div className="flex flex-col gap-4 bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm w-full min-w-0 max-w-full">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 w-full min-w-0">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
+              <Megaphone className="w-6 h-6 text-indigo-600" />
+              Leads & Opportunity Center
+            </h1>
+            <p className="text-slate-500 text-xs sm:text-sm mt-0.5">
+              Manage pipelines, track opportunities, and perform bulk lead actions.
+            </p>
+          </div>
 
-                {/* Quick Action Button */}
-                {effectiveActiveTab === 'opportunities' && (
-                  <div className="flex items-center gap-2 w-full sm:w-auto">
-                    <button
-                      onClick={handleRefreshLeads}
-                      disabled={isLoadingLeads}
-                      title="Refresh current pipeline data"
-                      className="p-2 text-slate-500 hover:text-indigo-600 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                      className="p-2 text-slate-500 hover:text-indigo-600 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-                    >
-                      <RefreshCw className={`w-4 h-4 ${isLoadingLeads ? 'animate-spin text-indigo-600' : ''}`} />
-                    </button>
-                    <button
-                      onClick={() => setIsNewLeadModalOpen(true)}
-                      className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium transition-colors shadow-sm cursor-pointer"
-                    >
-                      <Plus className="w-4 h-4" /> New Lead
-                    </button>
-                  </div>
-                )}
+          {/* Quick Action Button */}
+          {effectiveActiveTab === 'opportunities' && (
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <button
+                onClick={handleRefreshLeads}
+                disabled={isLoadingLeads}
+                title="Refresh current pipeline data"
+                className="p-2 text-slate-500 hover:text-indigo-600 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+              >
+                <RefreshCw className={`w-4 h-4 ${isLoadingLeads ? 'animate-spin text-indigo-600' : ''}`} />
+              </button>
+              <button
+                onClick={() => setIsNewLeadModalOpen(true)}
+                className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium transition-colors shadow-sm cursor-pointer"
+              >
+                <Plus className="w-4 h-4" /> New Lead
+              </button>
+            </div>
+          )}
 
-                {effectiveActiveTab === 'pipelines' && isAdmin && (
-                  <button
-                    onClick={() => setIsNewPipelineModalOpen(true)}
-                    className="flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold transition-colors shadow-sm cursor-pointer"
-                    className="flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold transition-colors shadow-sm cursor-pointer w-full sm:w-auto"
-                  >
-                    <Plus className="w-4 h-4" /> Create Pipeline
-                  </button>
-                )}
+          {effectiveActiveTab === 'pipelines' && isAdmin && (
+            <button
+              onClick={() => setIsNewPipelineModalOpen(true)}
+              className="flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold transition-colors shadow-sm cursor-pointer w-full sm:w-auto"
+            >
+              <Plus className="w-4 h-4" /> Create Pipeline
+            </button>
+          )}
 
-                {effectiveActiveTab === 'bulk_actions' && isAdmin && (
-                  <button
-                    onClick={() => router.push('/logs')}
-                    className="flex items-center justify-center gap-2 px-3.5 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-medium transition-colors cursor-pointer"
-                    className="flex items-center justify-center gap-2 px-3.5 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-medium transition-colors cursor-pointer w-full sm:w-auto"
-                  >
-                    <ExternalLink className="w-4 h-4 text-slate-500" /> View Bulk Logs
-                  </button>
-                )}
-              </div>
+          {effectiveActiveTab === 'bulk_actions' && isAdmin && (
+            <button
+              onClick={() => router.push('/logs')}
+              className="flex items-center justify-center gap-2 px-3.5 py-2 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 text-slate-700 dark:text-slate-300 rounded-lg text-sm font-medium transition-colors cursor-pointer w-full sm:w-auto"
+            >
+              <ExternalLink className="w-4 h-4 text-slate-500" /> View Bulk Logs
+            </button>
+          )}
+        </div>
 
-              {/* 3 Main View Tabs (Only Opportunities tab for employees, all 3 for admin) */}
-              <div className="flex border-b border-slate-200 dark:border-slate-800 -mb-4 pt-1 gap-1 overflow-x-auto scrollbar-none">
-                <div className="flex border-b border-slate-200 dark:border-slate-800 -mb-4 pt-1 gap-1 overflow-x-auto scrollbar-none w-full min-w-0 max-w-full">
-                  <button
-                    onClick={() => setActiveTab('opportunities')}
-                    className={`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-all whitespace-nowrap cursor-pointer ${className = {`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-all shrink-0 whitespace-nowrap cursor-pointer ${effectiveActiveTab === 'opportunities'
-                          ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
-                          : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
-                        }`}
+        {/* 3 Main View Tabs (Only Opportunities tab for employees, all 3 for admin) */}
+        <div className="flex border-b border-slate-200 dark:border-slate-800 -mb-4 pt-1 gap-1 overflow-x-auto scrollbar-none w-full min-w-0 max-w-full">
+          <button
+            onClick={() => setActiveTab('opportunities')}
+            className={`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-all shrink-0 whitespace-nowrap cursor-pointer ${
+              effectiveActiveTab === 'opportunities'
+                ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
+                : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+            }`}
           >
             <LayoutGrid className="w-4 h-4 shrink-0" />
             Opportunities & Leads
             <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                    effectiveActiveTab === 'opportunities' ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                  }`}>
-                  {leads.length}
-                </span>
-              </button>
+              effectiveActiveTab === 'opportunities' ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+            }`}>
+              {leads.length}
+            </span>
+          </button>
 
-              {isAdmin && (
-                <>
-                  <button
-                    onClick={() => setActiveTab('pipelines')}
-                    className={`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-all whitespace-nowrap cursor-pointer ${className = {`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-all shrink-0 whitespace-nowrap cursor-pointer ${effectiveActiveTab === 'pipelines'
-                          ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
-                          : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
-                        }`}
+          {isAdmin && (
+            <>
+              <button
+                onClick={() => setActiveTab('pipelines')}
+                className={`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-all shrink-0 whitespace-nowrap cursor-pointer ${
+                  effectiveActiveTab === 'pipelines'
+                    ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
+                    : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
+                }`}
               >
                 <GitBranch className="w-4 h-4 shrink-0" />
                 Pipelines Management
                 <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                    effectiveActiveTab === 'pipelines' ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                  }`}>
+                  effectiveActiveTab === 'pipelines' ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                }`}>
                   {pipelines.length}
                 </span>
-            </button>
+              </button>
 
-            <button
-              onClick={() => setActiveTab('bulk_actions')}
-              className={`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-all whitespace-nowrap cursor-pointer ${className = {`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-all shrink-0 whitespace-nowrap cursor-pointer ${effectiveActiveTab === 'bulk_actions'
+              <button
+                onClick={() => setActiveTab('bulk_actions')}
+                className={`flex items-center gap-2 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-all shrink-0 whitespace-nowrap cursor-pointer ${
+                  effectiveActiveTab === 'bulk_actions'
                     ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
                     : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'
-                  }`}
+                }`}
               >
                 <Layers className="w-4 h-4 shrink-0" />
                 Bulk Actions & Data
@@ -1108,17 +1103,13 @@ export default function LeadsClient({
       {/* TAB 1: OPPORTUNITIES & LEADS (KANBAN BOARD)               */}
       {/* ======================================================== */}
       {effectiveActiveTab === 'opportunities' && (
-        <div className="flex flex-col gap-4 flex-1 min-h-0">
         <div className="flex flex-col gap-4 flex-1 min-h-0 w-full min-w-0 max-w-full">
           
           {/* Controls Bar */}
-          <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 flex-1">
           <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm w-full min-w-0 max-w-full">
             <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 flex-1 w-full min-w-0">
               
               {/* Pipeline Dropdown (Queries ONLY this pipeline on change, fetching all rows) */}
-              <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-1 w-full sm:w-auto">
               <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg p-1 w-full sm:w-auto min-w-0">
                 <span className="text-xs font-semibold uppercase text-slate-400 pl-2 pr-1 shrink-0">Pipeline:</span>
                 <select 
@@ -1232,8 +1223,6 @@ export default function LeadsClient({
           </div>
 
           {/* Mobile Kanban View */}
-          <div className="md:hidden flex flex-col items-center pb-36 w-full">
-            <div className="w-full flex flex-col gap-3">
           <div className="md:hidden flex flex-col items-center pb-36 w-full min-w-0 max-w-full">
             <div className="w-full min-w-0 max-w-full flex flex-col gap-3">
               {filteredLeads
@@ -1291,19 +1280,16 @@ export default function LeadsClient({
           </button>
           )
               })}
+            </div>
+          </div>
         </div>
-      </div>
-    </div>
-  )
-}
+      )}
 
-{/* ======================================================== */ }
-{/* TAB 2: PIPELINES MANAGEMENT (CREATE, EDIT, DELETE)        */ }
-{/* ======================================================== */ }
-{
-  effectiveActiveTab === 'pipelines' && isAdmin && (
-    <div className="flex-1 overflow-y-auto flex flex-col gap-6 pb-28 md:pb-6">
-      <div className="flex-1 overflow-y-auto flex flex-col gap-6 pb-28 md:pb-6 w-full min-w-0 max-w-full">
+      {/* ======================================================== */}
+      {/* TAB 2: PIPELINES MANAGEMENT (CREATE, EDIT, DELETE)        */}
+      {/* ======================================================== */}
+      {effectiveActiveTab === 'pipelines' && isAdmin && (
+        <div className="flex-1 overflow-y-auto flex flex-col gap-6 pb-28 md:pb-6 w-full min-w-0 max-w-full">
         <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -1425,8 +1411,7 @@ export default function LeadsClient({
       {/* TAB 3: BULK ACTIONS & DATA OPERATIONS                     */}
       {/* ======================================================== */}
       {effectiveActiveTab === 'bulk_actions' && isAdmin && (
-        <div className="flex-1 overflow-y-auto flex flex-col gap-6 pb-28 md:pb-6">
-          <div className="flex-1 overflow-y-auto flex flex-col gap-6 pb-28 md:pb-6 w-full min-w-0 max-w-full">
+        <div className="flex-1 overflow-y-auto flex flex-col gap-6 pb-28 md:pb-6 w-full min-w-0 max-w-full">
 
             {/* Sub Navigation */}
             <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -2267,6 +2252,6 @@ export default function LeadsClient({
               </div>
             </div>
           )}
-        </div>
-      )
-      }
+    </div>
+  )
+}
