@@ -104,7 +104,7 @@ export async function searchLeadsForInvoice(query: string): Promise<{
   }
 }
 
-export async function createInvoice(input: {
+type InvoiceCoreInput = {
   title: string
   description?: string
   client_name: string
@@ -125,106 +125,154 @@ export async function createInvoice(input: {
   new_lead_pipeline_id?: string
   new_lead_stage_id?: string
   sync_lead_owner?: boolean
-}) {
+}
+
+function validateAndNormalizeInvoiceCore(input: InvoiceCoreInput):
+  | { error: string }
+  | {
+      data: {
+        title: string
+        description: string | null
+        clientName: string
+        clientPhone: string
+        clientEmail: string | null
+        totalAmount: number
+        invoiceDate: string
+        dueDate: string
+        isSplitPayment: boolean
+        splitPart1Amount: number | null
+        splitPart2Amount: number | null
+        splitDueDate: string | null
+        splitSchedule: InvoiceSplitItem[] | null
+        expireAfterDueDate: boolean
+        termsAndConditions: string | null
+      }
+    } {
+  const title = input.title.trim()
+  const clientName = input.client_name.trim()
+  const clientPhone = input.client_phone.trim()
+  const clientEmail = input.client_email?.trim() || null
+  const totalAmount = roundMoney(Number(input.total_amount))
+
+  if (!title) return { error: 'Invoice name / title is required.' }
+  if (!clientName) return { error: 'Client name is required.' }
+  if (!clientPhone) return { error: 'Client phone number is required.' }
+  if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
+    return { error: 'Total amount must be greater than 0.' }
+  }
+  if (!input.invoice_date || !input.due_date) {
+    return { error: 'Invoice date and due date are required.' }
+  }
+  if (input.due_date < input.invoice_date) {
+    return { error: 'Due date cannot be earlier than the invoice date.' }
+  }
+
+  let splitPart1Amount: number | null = null
+  let splitPart2Amount: number | null = null
+  let splitDueDate: string | null = null
+  let splitSchedule: InvoiceSplitItem[] | null = null
+
+  if (input.is_split_payment) {
+    const rawSplits =
+      input.splits && input.splits.length > 0
+        ? input.splits
+        : [
+            {
+              label: 'Part 1',
+              amount: Number(input.split_part1_amount || 0),
+              due_date: input.split_due_date || '',
+            },
+            {
+              label: 'Part 2',
+              amount: roundMoney(totalAmount - Number(input.split_part1_amount || 0)),
+              due_date: input.due_date,
+            },
+          ]
+
+    if (rawSplits.length < 2) {
+      return { error: 'Split payment requires at least 2 installments.' }
+    }
+
+    const normalized: InvoiceSplitItem[] = []
+    let sum = 0
+
+    for (let i = 0; i < rawSplits.length; i++) {
+      const s = rawSplits[i]
+      const amt = roundMoney(Number(s.amount))
+      const dt = (s.due_date || '').trim()
+
+      if (!Number.isFinite(amt) || amt <= 0) {
+        return { error: `Split ${i + 1} amount must be greater than ₹0.` }
+      }
+      if (!dt) {
+        return { error: `Split ${i + 1} due date is required.` }
+      }
+      if (dt < input.invoice_date) {
+        return {
+          error: `Split ${i + 1} due date cannot be earlier than the invoice date.`,
+        }
+      }
+      if (i < rawSplits.length - 1 && dt >= input.due_date) {
+        return {
+          error: `Split ${i + 1} due date must be strictly before the final invoice due date.`,
+        }
+      }
+      if (dt > input.due_date) {
+        return {
+          error: `Split ${i + 1} due date cannot be after the final invoice due date.`,
+        }
+      }
+
+      sum = roundMoney(sum + amt)
+      normalized.push({
+        installment_number: i + 1,
+        label: s.label?.trim() || `Part ${i + 1}`,
+        amount: amt,
+        due_date: dt,
+      })
+    }
+
+    if (Math.abs(sum - totalAmount) > 0.01) {
+      return {
+        error: `Total of all split amounts (₹${sum}) must equal the invoice Total Amount (₹${totalAmount}).`,
+      }
+    }
+
+    splitSchedule = normalized
+    splitPart1Amount = normalized[0].amount
+    splitDueDate = normalized[0].due_date
+    splitPart2Amount = roundMoney(totalAmount - normalized[0].amount)
+  }
+
+  return {
+    data: {
+      title,
+      description: input.description?.trim() || null,
+      clientName,
+      clientPhone,
+      clientEmail,
+      totalAmount,
+      invoiceDate: input.invoice_date,
+      dueDate: input.due_date,
+      isSplitPayment: input.is_split_payment,
+      splitPart1Amount,
+      splitPart2Amount,
+      splitDueDate,
+      splitSchedule,
+      expireAfterDueDate: input.expire_after_due_date,
+      termsAndConditions: input.terms_and_conditions?.trim() || null,
+    },
+  }
+}
+
+export async function createInvoice(input: InvoiceCoreInput) {
   try {
     const { supabase, user } = await getCurrentUserContext()
     const supabaseAdmin = getAdminSupabase()
 
-    const title = input.title.trim()
-    const clientName = input.client_name.trim()
-    const clientPhone = input.client_phone.trim()
-    const clientEmail = input.client_email?.trim() || null
-    const totalAmount = roundMoney(Number(input.total_amount))
-
-    if (!title) return { error: 'Invoice name / title is required.' }
-    if (!clientName) return { error: 'Client name is required.' }
-    if (!clientPhone) return { error: 'Client phone number is required.' }
-    if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
-      return { error: 'Total amount must be greater than 0.' }
-    }
-    if (!input.invoice_date || !input.due_date) {
-      return { error: 'Invoice date and due date are required.' }
-    }
-    if (input.due_date < input.invoice_date) {
-      return { error: 'Due date cannot be earlier than the invoice date.' }
-    }
-
-    let splitPart1Amount: number | null = null
-    let splitPart2Amount: number | null = null
-    let splitDueDate: string | null = null
-    let splitSchedule: InvoiceSplitItem[] | null = null
-
-    if (input.is_split_payment) {
-      const rawSplits =
-        input.splits && input.splits.length > 0
-          ? input.splits
-          : [
-              {
-                label: 'Part 1',
-                amount: Number(input.split_part1_amount || 0),
-                due_date: input.split_due_date || '',
-              },
-              {
-                label: 'Part 2',
-                amount: roundMoney(totalAmount - Number(input.split_part1_amount || 0)),
-                due_date: input.due_date,
-              },
-            ]
-
-      if (rawSplits.length < 2) {
-        return { error: 'Split payment requires at least 2 installments.' }
-      }
-
-      const normalized: InvoiceSplitItem[] = []
-      let sum = 0
-
-      for (let i = 0; i < rawSplits.length; i++) {
-        const s = rawSplits[i]
-        const amt = roundMoney(Number(s.amount))
-        const dt = (s.due_date || '').trim()
-
-        if (!Number.isFinite(amt) || amt <= 0) {
-          return { error: `Split ${i + 1} amount must be greater than ₹0.` }
-        }
-        if (!dt) {
-          return { error: `Split ${i + 1} due date is required.` }
-        }
-        if (dt < input.invoice_date) {
-          return {
-            error: `Split ${i + 1} due date cannot be earlier than the invoice date.`,
-          }
-        }
-        if (i < rawSplits.length - 1 && dt >= input.due_date) {
-          return {
-            error: `Split ${i + 1} due date must be strictly before the final invoice due date.`,
-          }
-        }
-        if (dt > input.due_date) {
-          return {
-            error: `Split ${i + 1} due date cannot be after the final invoice due date.`,
-          }
-        }
-
-        sum = roundMoney(sum + amt)
-        normalized.push({
-          installment_number: i + 1,
-          label: s.label?.trim() || `Part ${i + 1}`,
-          amount: amt,
-          due_date: dt,
-        })
-      }
-
-      if (Math.abs(sum - totalAmount) > 0.01) {
-        return {
-          error: `Total of all split amounts (₹${sum}) must equal the invoice Total Amount (₹${totalAmount}).`,
-        }
-      }
-
-      splitSchedule = normalized
-      splitPart1Amount = normalized[0].amount
-      splitDueDate = normalized[0].due_date
-      splitPart2Amount = roundMoney(totalAmount - normalized[0].amount)
-    }
+    const validated = validateAndNormalizeInvoiceCore(input)
+    if ('error' in validated) return { error: validated.error }
+    const v = validated.data
 
     let resolvedLeadId: string | null = input.lead_id || null
     const assignedTo: string | null = input.assigned_to || user.id
@@ -240,9 +288,9 @@ export async function createInvoice(input: {
       const { data: newLead, error: leadErr } = await supabaseAdmin
         .from('leads')
         .insert({
-          name: clientName,
-          phone: clientPhone,
-          email: clientEmail,
+          name: v.clientName,
+          phone: v.clientPhone,
+          email: v.clientEmail,
           source: 'Invoice',
           pipeline_id: input.new_lead_pipeline_id,
           stage_id: input.new_lead_stage_id,
@@ -266,15 +314,15 @@ export async function createInvoice(input: {
     const shareToken = generateShareToken()
 
     const initialSummary = computeInvoiceSummary({
-      total_amount: totalAmount,
+      total_amount: v.totalAmount,
       amount_paid: 0,
-      due_date: input.due_date,
-      expire_after_due_date: input.expire_after_due_date,
-      is_split_payment: input.is_split_payment,
-      split_part1_amount: splitPart1Amount,
-      split_due_date: splitDueDate,
-      split_part2_amount: splitPart2Amount,
-      split_schedule: splitSchedule,
+      due_date: v.dueDate,
+      expire_after_due_date: v.expireAfterDueDate,
+      is_split_payment: v.isSplitPayment,
+      split_part1_amount: v.splitPart1Amount,
+      split_due_date: v.splitDueDate,
+      split_part2_amount: v.splitPart2Amount,
+      split_schedule: v.splitSchedule,
       status: 'unpaid',
     })
 
@@ -283,26 +331,26 @@ export async function createInvoice(input: {
       .insert({
         invoice_number: invoiceNumber,
         share_token: shareToken,
-        title,
-        description: input.description?.trim() || null,
+        title: v.title,
+        description: v.description,
         lead_id: resolvedLeadId,
         assigned_to: assignedTo,
         created_by: user.id,
-        client_name: clientName,
-        client_phone: clientPhone,
-        client_email: clientEmail,
+        client_name: v.clientName,
+        client_phone: v.clientPhone,
+        client_email: v.clientEmail,
         currency: 'INR',
-        total_amount: totalAmount,
+        total_amount: v.totalAmount,
         amount_paid: 0,
-        invoice_date: input.invoice_date,
-        due_date: input.due_date,
-        is_split_payment: input.is_split_payment,
-        split_part1_amount: splitPart1Amount,
-        split_due_date: splitDueDate,
-        split_part2_amount: splitPart2Amount,
-        split_schedule: splitSchedule,
-        expire_after_due_date: input.expire_after_due_date,
-        terms_and_conditions: input.terms_and_conditions?.trim() || null,
+        invoice_date: v.invoiceDate,
+        due_date: v.dueDate,
+        is_split_payment: v.isSplitPayment,
+        split_part1_amount: v.splitPart1Amount,
+        split_due_date: v.splitDueDate,
+        split_part2_amount: v.splitPart2Amount,
+        split_schedule: v.splitSchedule,
+        expire_after_due_date: v.expireAfterDueDate,
+        terms_and_conditions: v.termsAndConditions,
         status: initialSummary.effectiveStatus,
       })
       .select('*, invoice_payments(*)')
@@ -314,7 +362,7 @@ export async function createInvoice(input: {
 
     await supabase.from('activity_logs').insert({
       action_type: 'CREATE_INVOICE',
-      description: `Created invoice ${invoiceNumber} (${title}) for ${clientName} (${clientPhone}) — ₹${totalAmount}`,
+      description: `Created invoice ${invoiceNumber} (${v.title}) for ${v.clientName} (${v.clientPhone}) — ₹${v.totalAmount}`,
       user_id: user.id,
     })
 
@@ -324,6 +372,131 @@ export async function createInvoice(input: {
     return { invoice: created as InvoiceRecord }
   } catch (err: unknown) {
     return { error: err instanceof Error ? err.message : 'Failed to create invoice' }
+  }
+}
+
+export async function updateInvoice(
+  input: InvoiceCoreInput & { invoiceId: string }
+) {
+  try {
+    const { supabase, user } = await getCurrentUserContext()
+    const supabaseAdmin = getAdminSupabase()
+
+    const { data: existing, error: fetchError } = await supabaseAdmin
+      .from('invoices')
+      .select('*')
+      .eq('id', input.invoiceId)
+      .single()
+
+    if (fetchError || !existing) {
+      return { error: 'Invoice not found.' }
+    }
+
+    const validated = validateAndNormalizeInvoiceCore(input)
+    if ('error' in validated) return { error: validated.error }
+    const v = validated.data
+
+    const amountPaid = roundMoney(Number(existing.amount_paid) || 0)
+    if (v.totalAmount < amountPaid - 0.01) {
+      return {
+        error: `Total amount (₹${v.totalAmount}) cannot be less than already paid amount (₹${amountPaid}).`,
+      }
+    }
+
+    let resolvedLeadId: string | null = input.lead_id !== undefined ? input.lead_id : existing.lead_id
+    const assignedTo: string | null =
+      input.assigned_to !== undefined ? input.assigned_to || null : existing.assigned_to
+
+    if (!resolvedLeadId && input.create_new_lead) {
+      if (!input.new_lead_pipeline_id || !input.new_lead_stage_id) {
+        return {
+          error: 'Please select a pipeline and stage when saving a new lead to CRM.',
+        }
+      }
+
+      const { data: newLead, error: leadErr } = await supabaseAdmin
+        .from('leads')
+        .insert({
+          name: v.clientName,
+          phone: v.clientPhone,
+          email: v.clientEmail,
+          source: 'Invoice',
+          pipeline_id: input.new_lead_pipeline_id,
+          stage_id: input.new_lead_stage_id,
+          assigned_to: assignedTo,
+        })
+        .select('id')
+        .single()
+
+      if (leadErr) {
+        return { error: `Failed to add new lead to CRM: ${leadErr.message}` }
+      }
+      resolvedLeadId = newLead.id
+    } else if (resolvedLeadId && input.sync_lead_owner && assignedTo) {
+      await supabaseAdmin
+        .from('leads')
+        .update({ assigned_to: assignedTo })
+        .eq('id', resolvedLeadId)
+    }
+
+    const baseStatus = existing.status === 'cancelled' ? 'cancelled' : 'unpaid'
+    const recomputed = computeInvoiceSummary({
+      total_amount: v.totalAmount,
+      amount_paid: amountPaid,
+      due_date: v.dueDate,
+      expire_after_due_date: v.expireAfterDueDate,
+      is_split_payment: v.isSplitPayment,
+      split_part1_amount: v.splitPart1Amount,
+      split_due_date: v.splitDueDate,
+      split_part2_amount: v.splitPart2Amount,
+      split_schedule: v.splitSchedule,
+      status: baseStatus,
+    })
+
+    const { data: updated, error: updateError } = await supabaseAdmin
+      .from('invoices')
+      .update({
+        title: v.title,
+        description: v.description,
+        lead_id: resolvedLeadId,
+        assigned_to: assignedTo,
+        client_name: v.clientName,
+        client_phone: v.clientPhone,
+        client_email: v.clientEmail,
+        total_amount: v.totalAmount,
+        invoice_date: v.invoiceDate,
+        due_date: v.dueDate,
+        is_split_payment: v.isSplitPayment,
+        split_part1_amount: v.splitPart1Amount,
+        split_due_date: v.splitDueDate,
+        split_part2_amount: v.splitPart2Amount,
+        split_schedule: v.splitSchedule,
+        expire_after_due_date: v.expireAfterDueDate,
+        terms_and_conditions: v.termsAndConditions,
+        status: recomputed.effectiveStatus,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', input.invoiceId)
+      .select('*, invoice_payments(*)')
+      .single()
+
+    if (updateError) {
+      return { error: updateError.message }
+    }
+
+    await supabase.from('activity_logs').insert({
+      action_type: 'UPDATE_INVOICE',
+      description: `Edited invoice ${existing.invoice_number} (${v.title}) — ₹${v.totalAmount}`,
+      user_id: user.id,
+    })
+
+    revalidatePath('/invoices')
+    revalidatePath(`/pay/${existing.share_token}`)
+    if (input.create_new_lead) revalidatePath('/leads')
+
+    return { invoice: updated as InvoiceRecord }
+  } catch (err: unknown) {
+    return { error: err instanceof Error ? err.message : 'Failed to update invoice' }
   }
 }
 

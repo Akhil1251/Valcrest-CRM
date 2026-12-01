@@ -27,6 +27,10 @@ import {
   FileText,
   IndianRupee,
   RefreshCw,
+  MoreVertical,
+  Edit2,
+  Eye,
+  Save,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import {
@@ -49,6 +53,7 @@ import {
   getInvoices,
   recordManualPayment,
   searchLeadsForInvoice,
+  updateInvoice,
   updateInvoiceSettings,
   type LeadSearchResult,
 } from './actions'
@@ -163,9 +168,15 @@ export default function InvoicesClient({
   const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false)
   const [isBulkDeleting, setIsBulkDeleting] = useState(false)
 
-  // Detail & Manual Payment Modals
+  // Detail, Edit & Manual Payment Modals
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null)
   const [paymentModalInvoiceId, setPaymentModalInvoiceId] = useState<string | null>(null)
+  const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null)
+  const [actionMenu, setActionMenu] = useState<{
+    invoice: InvoiceRecord
+    top: number
+    right: number
+  } | null>(null)
 
   // Create Invoice Modal State
   const [isCreateOpen, setIsCreateOpen] = useState(false)
@@ -327,8 +338,17 @@ export default function InvoicesClient({
     return { targetTotal, allocatedTotal, difference, isExactMatch }
   }, [totalAmount, splitRows])
 
-  // Live split validation feedback inside Create Modal
+  const editingInvoice = useMemo(
+    () => invoices.find((inv) => inv.id === editingInvoiceId) || null,
+    [invoices, editingInvoiceId]
+  )
+
+  // Live split validation feedback inside Create/Edit Modal
   const createDateValidationError = useMemo(() => {
+    const targetTotal = Number(totalAmount) || 0
+    if (editingInvoice && targetTotal > 0 && targetTotal < Number(editingInvoice.amount_paid) - 0.01) {
+      return `Total amount cannot be less than already paid amount (${formatCurrency(Number(editingInvoice.amount_paid))}).`
+    }
     if (invoiceDate && dueDate && dueDate < invoiceDate) {
       return 'Final due date cannot be earlier than the invoice date.'
     }
@@ -363,7 +383,7 @@ export default function InvoicesClient({
       }
     }
     return null
-  }, [invoiceDate, dueDate, isSplitPayment, splitRows, splitAllocationSummary])
+  }, [editingInvoice, totalAmount, invoiceDate, dueDate, isSplitPayment, splitRows, splitAllocationSummary])
 
   const getPublicPayUrl = (shareToken: string) => {
     if (typeof window === 'undefined') return `/pay/${shareToken}`
@@ -392,6 +412,7 @@ export default function InvoicesClient({
   }
 
   const resetCreateForm = () => {
+    setEditingInvoiceId(null)
     setTitle('')
     setDescription('')
     setClientPhone('')
@@ -465,6 +486,74 @@ export default function InvoicesClient({
     }, 250)
   }
 
+  const openEditInvoiceModal = (invoice: InvoiceRecord) => {
+    const summary = computeInvoiceSummary(invoice, todayDateStr)
+    setEditingInvoiceId(invoice.id)
+    setTitle(invoice.title)
+    setDescription(invoice.description || '')
+    setClientPhone(invoice.client_phone)
+    setClientName(invoice.client_name)
+    setClientEmail(invoice.client_email || '')
+    setMatchedLead(
+      invoice.lead_id
+        ? {
+            id: invoice.lead_id,
+            name: invoice.client_name,
+            phone: invoice.client_phone,
+            email: invoice.client_email || null,
+            assigned_to: invoice.assigned_to || null,
+            pipeline_id: '',
+            stage_id: '',
+          }
+        : null
+    )
+    setLeadSearchResults([])
+    setHasSearchedPhone(false)
+    setAssignedTo(invoice.assigned_to || currentUserId)
+    setSyncLeadOwner(false)
+    setCreateNewLead(false)
+    setTotalAmount(String(invoice.total_amount))
+    setInvoiceDate(invoice.invoice_date)
+    setDueDate(invoice.due_date)
+    setIsSplitPayment(invoice.is_split_payment)
+    if (invoice.is_split_payment && summary.splits.length > 0) {
+      setSplitRows(
+        summary.splits.map((s, idx) => ({
+          id: `edit-split-${idx}-${s.installment_number}`,
+          label: s.label || `Part ${idx + 1}`,
+          amount: String(s.amount),
+          due_date: s.due_date,
+        }))
+      )
+    } else {
+      setSplitRows([
+        { id: 'split-1', label: 'Part 1', amount: '', due_date: addDaysToDateString(invoice.invoice_date, 2) },
+        { id: 'split-2', label: 'Part 2', amount: '', due_date: invoice.due_date },
+      ])
+    }
+    setExpireAfterDueDate(invoice.expire_after_due_date)
+    setTermsAndConditions(invoice.terms_and_conditions || '')
+    setFormError(null)
+    setActionMenu(null)
+    setIsCreateOpen(true)
+  }
+
+  const openActionMenu = (e: React.MouseEvent<HTMLButtonElement>, invoice: InvoiceRecord) => {
+    e.stopPropagation()
+    if (actionMenu?.invoice.id === invoice.id) {
+      setActionMenu(null)
+      return
+    }
+    const rect = e.currentTarget.getBoundingClientRect()
+    const menuHeight = 250
+    const openUpwards = window.innerHeight - rect.bottom < menuHeight
+    setActionMenu({
+      invoice,
+      top: openUpwards ? Math.max(12, rect.top - menuHeight) : rect.bottom + 6,
+      right: Math.max(12, window.innerWidth - rect.right),
+    })
+  }
+
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setFormError(null)
@@ -475,7 +564,7 @@ export default function InvoicesClient({
     }
 
     setIsSubmitting(true)
-    const res = await createInvoice({
+    const payload = {
       title,
       description,
       client_name: clientName,
@@ -500,18 +589,28 @@ export default function InvoicesClient({
       new_lead_pipeline_id: newLeadPipelineId,
       new_lead_stage_id: newLeadStageId,
       sync_lead_owner: syncLeadOwner,
-    })
+    }
+
+    const res = editingInvoiceId
+      ? await updateInvoice({ ...payload, invoiceId: editingInvoiceId })
+      : await createInvoice(payload)
 
     setIsSubmitting(false)
 
     if (res.error || !res.invoice) {
-      setFormError(res.error || 'Could not create invoice')
+      setFormError(res.error || (editingInvoiceId ? 'Could not update invoice' : 'Could not create invoice'))
       return
     }
 
-    setInvoices((prev) => [res.invoice!, ...prev])
+    if (editingInvoiceId) {
+      setInvoices((prev) =>
+        prev.map((inv) => (inv.id === res.invoice!.id ? res.invoice! : inv))
+      )
+    } else {
+      setInvoices((prev) => [res.invoice!, ...prev])
+      setSelectedInvoiceId(res.invoice.id)
+    }
     setIsCreateOpen(false)
-    setSelectedInvoiceId(res.invoice.id)
     resetCreateForm()
     router.refresh()
   }
@@ -1145,45 +1244,31 @@ export default function InvoicesClient({
                   >
                     <div className="inline-flex items-center justify-end gap-1.5">
                       <button
+                        type="button"
                         onClick={() => copyShareLink(invoice)}
                         title="Copy live payment & receipt link"
-                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium cursor-pointer"
                       >
                         {copiedId === invoice.id ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-600" /> Copied
+                          </>
                         ) : (
-                          <Copy className="w-3.5 h-3.5" />
+                          <>
+                            <Copy className="w-3.5 h-3.5" /> Copy Link
+                          </>
                         )}
                       </button>
 
                       <button
-                        onClick={() => shareOnWhatsApp(invoice)}
-                        title="Share link via WhatsApp"
-                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer"
+                        type="button"
+                        onClick={(e) => openActionMenu(e, invoice)}
+                        title="More actions"
+                        aria-label={`More actions for ${invoice.invoice_number}`}
+                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                       >
-                        <Share2 className="w-3.5 h-3.5" />
+                        <MoreVertical className="w-4 h-4" />
                       </button>
-
-                      <a
-                        href={`/pay/${invoice.share_token}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="Open live client page & receipt"
-                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-
-                      {summary.effectiveStatus !== 'paid' &&
-                        summary.effectiveStatus !== 'cancelled' && (
-                          <button
-                            onClick={() => openManualPaymentModal(invoice)}
-                            title="Record manual payment"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
-                          >
-                            <Wallet className="w-3.5 h-3.5" /> Record
-                          </button>
-                        )}
                     </div>
                   </td>
                 </tr>
@@ -1275,6 +1360,7 @@ export default function InvoicesClient({
               onClick={(e) => e.stopPropagation()}
             >
               <button
+                type="button"
                 onClick={() => copyShareLink(invoice)}
                 className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300"
               >
@@ -1288,22 +1374,15 @@ export default function InvoicesClient({
                   </>
                 )}
               </button>
-              <a
-                href={`/pay/${invoice.share_token}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg border border-indigo-200 text-indigo-600 text-xs font-medium"
+              <button
+                type="button"
+                onClick={(e) => openActionMenu(e, invoice)}
+                title="More actions"
+                aria-label={`More actions for ${invoice.invoice_number}`}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
-                <ExternalLink className="w-3.5 h-3.5" /> Live
-              </a>
-              {summary.effectiveStatus !== 'paid' && summary.effectiveStatus !== 'cancelled' && (
-                <button
-                  onClick={() => openManualPaymentModal(invoice)}
-                  className="inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
-                >
-                  <Wallet className="w-3.5 h-3.5" /> Record
-                </button>
-              )}
+                <MoreVertical className="w-4 h-4" />
+              </button>
             </div>
           </div>
         ))}
@@ -1315,7 +1394,7 @@ export default function InvoicesClient({
       </div>
 
       {/* ============================================================ */}
-      {/* MODAL 1: CREATE NEW INVOICE                                  */}
+      {/* MODAL 1: CREATE OR EDIT INVOICE                              */}
       {/* ============================================================ */}
       {isCreateOpen && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
@@ -1324,14 +1403,21 @@ export default function InvoicesClient({
               <div>
                 <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                   <Receipt className="w-5 h-5 text-indigo-600" />
-                  Create New Invoice
+                  {editingInvoice
+                    ? `Edit Invoice (${editingInvoice.invoice_number})`
+                    : 'Create New Invoice'}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Lookup client by phone number in CRM, configure Razorpay split schedule, and share live link.
+                  {editingInvoice
+                    ? 'Update invoice details, split schedule, due dates, expiry rule, or terms & conditions.'
+                    : 'Lookup client by phone number in CRM, configure Razorpay split schedule, and share live link.'}
                 </p>
               </div>
               <button
-                onClick={() => setIsCreateOpen(false)}
+                onClick={() => {
+                  setIsCreateOpen(false)
+                  setEditingInvoiceId(null)
+                }}
                 className="p-1.5 text-slate-400 hover:text-slate-600 rounded-full cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -1870,7 +1956,10 @@ export default function InvoicesClient({
               <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
-                  onClick={() => setIsCreateOpen(false)}
+                  onClick={() => {
+                    setIsCreateOpen(false)
+                    setEditingInvoiceId(null)
+                  }}
                   className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 cursor-pointer"
                 >
                   Cancel
@@ -1882,7 +1971,12 @@ export default function InvoicesClient({
                 >
                   {isSubmitting ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" /> Creating...
+                      <Loader2 className="w-4 h-4 animate-spin" />{' '}
+                      {editingInvoice ? 'Saving...' : 'Creating...'}
+                    </>
+                  ) : editingInvoice ? (
+                    <>
+                      <Save className="w-4 h-4" /> Save Changes
                     </>
                   ) : (
                     <>
@@ -2386,7 +2480,17 @@ export default function InvoicesClient({
             </div>
 
             <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex flex-wrap items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  onClick={() => {
+                    const inv = selectedInvoiceEntry.invoice
+                    setSelectedInvoiceId(null)
+                    openEditInvoiceModal(inv)
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50 text-xs font-semibold cursor-pointer"
+                >
+                  <Edit2 className="w-3.5 h-3.5" /> Edit Invoice
+                </button>
                 {selectedInvoiceEntry.summary.effectiveStatus !== 'cancelled' &&
                   selectedInvoiceEntry.summary.effectiveStatus !== 'paid' && (
                     <button
@@ -2471,6 +2575,95 @@ export default function InvoicesClient({
           </div>
         </div>
       )}
+
+      {/* ============================================================ */}
+      {/* 3-DOTS ACTION DROPDOWN MENU                                  */}
+      {/* ============================================================ */}
+      {actionMenu && (() => {
+        const menuInvoice = actionMenu.invoice
+        const menuSummary = computeInvoiceSummary(menuInvoice, todayDateStr)
+        const canRecord =
+          menuSummary.effectiveStatus !== 'paid' && menuSummary.effectiveStatus !== 'cancelled'
+        return (
+          <>
+            <div
+              className="fixed inset-0 z-50"
+              onClick={() => setActionMenu(null)}
+            />
+            <div
+              style={{ top: actionMenu.top, right: actionMenu.right }}
+              className="fixed z-[55] w-52 bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setActionMenu(null)
+                  setSelectedInvoiceId(menuInvoice.id)
+                }}
+                className="w-full px-3.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5 cursor-pointer"
+              >
+                <Eye className="w-3.5 h-3.5 text-slate-500" /> View Details &amp; Receipts
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openEditInvoiceModal(menuInvoice)}
+                className="w-full px-3.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5 cursor-pointer"
+              >
+                <Edit2 className="w-3.5 h-3.5 text-indigo-600" /> Edit Invoice
+              </button>
+
+              {canRecord && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActionMenu(null)
+                    openManualPaymentModal(menuInvoice)
+                  }}
+                  className="w-full px-3.5 py-2 text-left hover:bg-emerald-50 dark:hover:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 flex items-center gap-2.5 cursor-pointer"
+                >
+                  <Wallet className="w-3.5 h-3.5" /> Record Manual Payment
+                </button>
+              )}
+
+              <a
+                href={`/pay/${menuInvoice.share_token}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setActionMenu(null)}
+                className="w-full px-3.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-indigo-600" /> Open Live Link
+              </a>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActionMenu(null)
+                  shareOnWhatsApp(menuInvoice)
+                }}
+                className="w-full px-3.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5 cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5 text-emerald-600" /> Share on WhatsApp
+              </button>
+
+              <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActionMenu(null)
+                  void handleDeleteInvoice(menuInvoice.id)
+                }}
+                className="w-full px-3.5 py-2 text-left hover:bg-red-50 dark:hover:bg-red-950/30 text-red-600 flex items-center gap-2.5 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Delete Invoice
+              </button>
+            </div>
+          </>
+        )
+      })()}
     </div>
   )
 }
